@@ -475,6 +475,7 @@
   .cam-top .ct { display: inline-flex; align-items: center; gap: 8px; padding: 4px 9px; border-radius: 10px; background: rgba(5,14,30,.62); }
   .cam-opt { position: absolute; top: 46px; right: 16px; display: flex; gap: 4px; }
   .cam-opt button { height: 26px; padding: 0 9px; border-radius: 9px; font-size: 11px; font-weight: 650; color: var(--t2); background: rgba(5,14,30,.7); border: 1px solid var(--line2); }
+  .simb { padding: 2px 7px; border-radius: 6px; background: #F59E0B; color: #1F1300; font-weight: 800; font-size: 10px; letter-spacing: .06em; }
   .cam-opt button.on { color: #031018; background: var(--cyan); border-color: var(--cyan); }
   .cctv .scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
   .cctv .vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
@@ -1128,7 +1129,7 @@
       }
       // station pills + bot labels
       var sz = cw < 520 ? 8.6 : Math.max(9.5, 10.5 * Math.min(1.3, sc * 1.25));
-      [['Brankas', 1.7, 0.5, 2.1, '#A7B3C4'], ['Pipeline', 5.55, 0, 3.0, '#3B82F6'], ['Sosmed', 9.2, 0, 3.0, '#A78BFA'], ['Perintah', 0, 2.4, 3.0, '#22D3EE'], ['Meja kerja', 5.8, 4.3, 1.3, '#22D3EE'], ['Gerbang approval', 10.4, 4.2, 1.8, '#FBBF24'], ['Bilyard', 7.5, 7.9, 1.0, '#34D399'], ['Kolam', 10.7, 7.4, 0.5, '#7DD3FC'], ['Kamar tidur', 2.2, 8.5, 0.6, '#A78BFA'], ['Game', 0.5, 5.6, 2.4, '#F472B6']].forEach(function (s) { var q = S(s[1], s[2], s[3]); if (cw > 420 || s[0] === 'Meja kerja' || s[0] === 'Gerbang approval' || s[0] === 'Pipeline' || s[0] === 'Sosmed' || s[0] === 'Perintah') pill(s[0], q[0], q[1], s[4], sz * 0.82, 0.78); });
+      if (0) [['Brankas', 1.7, 0.5, 2.1, '#A7B3C4'], ['Pipeline', 5.55, 0, 3.0, '#3B82F6'], ['Sosmed', 9.2, 0, 3.0, '#A78BFA'], ['Perintah', 0, 2.4, 3.0, '#22D3EE'], ['Meja kerja', 5.8, 4.3, 1.3, '#22D3EE'], ['Gerbang approval', 10.4, 4.2, 1.8, '#FBBF24'], ['Bilyard', 7.5, 7.9, 1.0, '#34D399'], ['Kolam', 10.7, 7.4, 0.5, '#7DD3FC'], ['Kamar tidur', 2.2, 8.5, 0.6, '#A78BFA'], ['Game', 0.5, 5.6, 2.4, '#F472B6']].forEach(function (s) { var q = S(s[1], s[2], s[3]); if (cw > 420 || s[0] === 'Meja kerja' || s[0] === 'Gerbang approval' || s[0] === 'Pipeline' || s[0] === 'Sosmed' || s[0] === 'Perintah') pill(s[0], q[0], q[1], s[4], sz * 0.82, 0.78); });
       hits = [];
       var placed = [];
       list.sort(function (a, b2) { return a.y + a.x - b2.y - b2.x; }).forEach(function (b) {
@@ -1591,7 +1592,7 @@
       var small = cw < 560, fs = small ? 9.5 : 11.5, placed = [];
       STATIONS.forEach(function (s) {
         var p = proj(s[2], s[3], s[4]); if (p[2] > 1) return;
-        if (small && cam.z < 1.4) return;
+        return;   // station names hidden: only characters get labels
         var r = card(s[0], small ? '' : s[1], p[0], p[1], s[5], fs * 0.92, 0.9); placed.push(r);
       });
       hits = [];
@@ -1661,6 +1662,25 @@
       if (e) e.innerHTML = '<i class="k1"></i>' + cnt.work + ' kerja <i class="k2"></i>' + cnt.wait + ' tunggu <i class="k3"></i>' + cnt.idle + (n > 0.5 ? ' tidur' : ' santai') + ' <i class="k4"></i>' + cnt.off + ' off';
     }
     function tick() { if (!on || document.hidden) return; var n = nightF(); Object.keys(bots).forEach(function (k) { var b = bots[k]; if (b.a) plan(b, b.a, n, false); }); }
+    /* ---- simulation: fake reports so the office looks busy (data never saved) ---- */
+    var SIM = null, TASKS = ['menulis caption IG', 'riset kompetitor', 'follow up prospek', 'rapat rencana mingguan', 'cek invoice klien', 'desain feed IG', 'balas DM calon klien', 'susun proposal klien', 'jadwal posting Threads', 'koordinasi tugas tim', 'rekap omzet bulan ini', 'desain landing page', 'posting reels', 'demo ke klien'];
+    function simInit(agents) {
+      var st = ['Aktif', 'Aktif', 'Siaga', 'Aktif', 'Menunggu', 'Aktif', 'Siaga', 'Aktif'];
+      SIM = agents.map(function (a, i) { return { agen: a.agen, status: st[i % st.length], aktivitas: st[i % st.length] === 'Aktif' ? TASKS[(i * 5) % TASKS.length] : '', menit: 0, diperbarui: 'simulasi' }; });
+      return SIM;
+    }
+    function simStep() {
+      var n = 1 + Math.floor(Math.random() * 2);
+      for (var k = 0; k < n; k++) {
+        var a = SIM[Math.floor(Math.random() * SIM.length)], p = Math.random();
+        if (p < 0.55) { a.status = 'Aktif'; a.aktivitas = TASKS[Math.floor(Math.random() * TASKS.length)]; }
+        else if (p < 0.7) { a.status = 'Menunggu'; a.aktivitas = ''; }
+        else { a.status = 'Siaga'; a.aktivitas = ''; }
+      }
+      var busy = SIM.filter(function (x) { return x.status === 'Aktif'; }).length;
+      if (busy < 3) { var c = SIM.filter(function (x) { return x.status !== 'Aktif'; })[0]; if (c) { c.status = 'Aktif'; c.aktivitas = TASKS[Math.floor(Math.random() * TASKS.length)]; } }
+      return SIM.map(function (x) { return Object.assign({}, x); });
+    }
     function fetchNow() { if (!on || document.hidden) return; api('getTim').then(function (t) { if (on) update(t.agents, false); }, function () { }); }
 
     /* ---- input ---- */
@@ -1724,10 +1744,11 @@
         try { init(); } catch (e) { return false; }
         on = true; resize(); bind(); window.addEventListener('resize', resize);
         if (window.ResizeObserver) { try { new ResizeObserver(resize).observe(host); } catch (e) { } }
+        if (opts.sim) agents = simInit(agents);
         update(agents, true);
         Object.keys(bots).forEach(function (k) { var b = bots[k]; b.x = b.tx; b.y = b.ty; b.arrived = true; b.path = []; if (b.face) b.yaw = Math.atan2(b.face[0] - b.x, b.face[1] - b.y); });
         tPrev = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
-        clearInterval(poll); poll = setInterval(function () { fetchNow(); tick(); }, pollMs);
+        clearInterval(poll); poll = opts.sim ? setInterval(function () { if (on && !document.hidden) { update(simStep(), false); tick(); } }, 7000) : setInterval(function () { fetchNow(); tick(); }, pollMs);
         return true;
       },
       stop: function () { on = false; cancelAnimationFrame(raf); clearInterval(poll); window.removeEventListener('resize', resize); ptrs = {}; },
@@ -1743,10 +1764,10 @@
 
   function pgKantor(done, fail) {
     api('getTim').then(function (t) {
-      var m = ktMode(), q = (function () { try { return localStorage.getItem('jnr_ktq') || 'hd'; } catch (e) { return 'hd'; } })();
+      var m = ktMode(), q = (function () { try { return localStorage.getItem('jnr_ktq') || 'hd'; } catch (e) { return 'hd'; } })(), sim = (function () { try { return localStorage.getItem('jnr_ktsim') === '1'; } catch (e) { return false; } })();
       var h = '<div class="cctv' + (m === '3d' ? ' w' : '') + '" id="ktHost"><canvas id="ktGl"></canvas><canvas id="ktCv"></canvas>' +
-        '<div class="cam-top"><span class="ct"><span class="rec"><i></i>REC</span><b>CAM 01</b><em>KANTOR JNR</em></span><span class="ct clk" id="ktClk">--:--:--</span></div>' +
-        '<div class="cam-opt"><button data-act="ktm" class="' + (m === '3d' ? 'on' : '') + '">3D</button><button data-act="ktm" class="' + (m === '2d' ? 'on' : '') + '">2D</button>' + (m === '3d' ? '<button data-act="ktq">' + (q === 'hd' ? 'HD' : 'Hemat') + '</button>' : '') + '</div>' +
+        '<div class="cam-top"><span class="ct"><span class="rec"><i></i>REC</span><b>CAM 01</b><em>KANTOR JNR</em>' + (sim ? '<span class="simb">SIMULASI</span>' : '') + '</span><span class="ct clk" id="ktClk">--:--:--</span></div>' +
+        '<div class="cam-opt"><button data-act="ktsim" class="' + (sim ? 'on' : '') + '">Simulasi</button><button data-act="ktm" class="' + (m === '3d' ? 'on' : '') + '">3D</button><button data-act="ktm" class="' + (m === '2d' ? 'on' : '') + '">2D</button>' + (m === '3d' ? '<button data-act="ktq">' + (q === 'hd' ? 'HD' : 'Hemat') + '</button>' : '') + '</div>' +
         '<div class="cam-bot"><span class="ktstat" id="ktStat"></span><span class="zoom"><button data-act="ktz" data-d="1" aria-label="Perbesar">+</button><button data-act="ktz" data-d="-1" aria-label="Perkecil">−</button><button data-act="ktz" data-d="0" aria-label="Reset">⟲</button></span></div>' +
         '<div class="scan"></div><div class="vig"></div><i class="cb tl"></i><i class="cb tr"></i><i class="cb bl"></i><i class="cb br"></i></div>' +
         '<div class="empty" style="padding:0;font-size:11px">Geser untuk menggeser, cubit untuk zoom, ketuk karakter untuk detail. Gerakan santai hanya animasi; status bekerja datang dari laporan bot.</div>' +
@@ -1757,9 +1778,9 @@
         }).join('') + '</div>';
       S.ktAgents = t.agents;
       done(h, function () {
-        var two = function () { var g = $('ktGl'); if (g) g.style.display = 'none'; var hh = $('ktHost'); if (hh) hh.classList.remove('w'); KT.start(t.agents, false); };
+        var two = function () { var g = $('ktGl'); if (g) g.style.display = 'none'; var hh = $('ktHost'); if (hh) hh.classList.remove('w'); KT.start(t.agents, sim); };
         if (m !== '3d' || !K3.supported()) return two();
-        loadThree(function () { if (S.page !== 'kantor') return; if (!K3.start(t.agents, { hq: q === 'hd' })) two(); }, two);
+        loadThree(function () { if (S.page !== 'kantor') return; if (!K3.start(t.agents, { hq: q === 'hd', sim: sim })) two(); }, two);
       });
     }, fail);
   }
@@ -2141,6 +2162,7 @@
     close: closeModal,
     ktz: function (el) { KT.zoom(Number(el.dataset.d)); K3.zoom(Number(el.dataset.d)); },
     ktm: function (el) { try { localStorage.setItem('jnr_kt', el.textContent === '2D' ? '2d' : '3d'); } catch (e) { } KT.stop(); K3.stop(); render(true); },
+    ktsim: function () { try { localStorage.setItem('jnr_ktsim', localStorage.getItem('jnr_ktsim') === '1' ? '0' : '1'); } catch (e) { } KT.stop(); K3.stop(); render(true); },
     ktq: function () { try { localStorage.setItem('jnr_ktq', (localStorage.getItem('jnr_ktq') || 'hd') === 'hd' ? 'lo' : 'hd'); } catch (e) { } K3.stop(); render(true); },
     kt2tim: function (el) { var n = el.dataset.a; if (S.lists.UNTUK && S.lists.UNTUK.indexOf(n) >= 0) S.cmdFor = n; closeModal(); go('tim'); },
     sync: function (el) {
