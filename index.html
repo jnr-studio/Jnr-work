@@ -476,6 +476,8 @@
   .cam-opt { position: absolute; top: 46px; right: 16px; display: flex; gap: 4px; }
   .cam-opt button { height: 26px; padding: 0 9px; border-radius: 9px; font-size: 11px; font-weight: 650; color: var(--t2); background: rgba(5,14,30,.7); border: 1px solid var(--line2); }
   .ktload { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #475569; pointer-events: none; }
+  .ktcmd { margin-top: 14px; display: flex; flex-direction: column; gap: 9px; }
+  .ktcmd textarea { min-height: 64px; }
   .simb { padding: 2px 7px; border-radius: 6px; background: #F59E0B; color: #1F1300; font-weight: 800; font-size: 10px; letter-spacing: .06em; }
   .cam-opt button.on { color: #031018; background: var(--cyan); border-color: var(--cyan); }
   .cctv .scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
@@ -732,6 +734,19 @@
   }
   var PAGES = {};
   /* ------------------------------ KANTOR (kantor virtual / CCTV) ----------------- */
+  /** Commands sent from the office: the character reacts at once, before the bot reports back (max 3 minutes). */
+  var KT_PEND = {};
+  function ktPend(a) {
+    var p = KT_PEND[a.agen]; if (!p) return a;
+    if (p.until < Date.now() || (a.status === 'Aktif' && a.menit !== null && a.menit !== undefined && a.menit < 2 && a.aktivitas && a.aktivitas !== p.t)) { delete KT_PEND[a.agen]; return a; }
+    return Object.assign({}, a, { status: 'Aktif', aktivitas: p.t, menit: 0 });
+  }
+  function ktCmdBox(name) {
+    var pri = S.ktPri || 'Sedang';
+    return '<div class="ktcmd"><div class="lbl2">PERINTAH UNTUK ' + esc(name).toUpperCase() + '</div>' +
+      '<div class="seg-s sm" id="ktPri">' + ['Tinggi', 'Sedang', 'Rendah'].map(function (u) { return '<button data-act="ktpri" data-v="' + u + '" class="' + (pri === u ? 'on' : '') + (u === 'Tinggi' ? ' hi' : '') + '">' + u + '</button>'; }).join('') + '</div>' +
+      '<div class="cp-in"><textarea id="ktCmdTx" maxlength="4000" placeholder="Tulis perintah…"></textarea><button class="send" data-act="ktcmd" data-a="' + esc(name) + '" aria-label="Kirim">' + ico('send') + '</button></div></div>';
+  }
   var KT = (function () {
     var W = 12, D = 9, TW = 64, TH = 32, ZH = 30, WALLH = 3.4, BS = 1.1;
     var cv, cx, host, raf = 0, poll = 0, on = false, tPrev = 0, T = 0;
@@ -1148,7 +1163,7 @@
     /* ---- data ---- */
     function update(agents, first) {
       agentsNow = agents; var n = nightF();
-      agents.forEach(function (a, i) { var b = bots[a.agen] || (bots[a.agen] = mk(a.agen, i)); b.idx = i; plan(b, a, n, first); });
+      agents.forEach(function (a, i) { var b = bots[a.agen] || (bots[a.agen] = mk(a.agen, i)); b.idx = i; plan(b, ktPend(a), n, first); });
       var cnt = { work: 0, idle: 0, wait: 0, off: 0, sleep: 0 };
       Object.keys(bots).forEach(function (k) { var m = bots[k].mode; cnt[m === 'work' ? 'work' : m === 'wait' ? 'wait' : m === 'offline' ? 'off' : m === 'sleep' ? 'sleep' : 'idle']++; });
       var e = document.getElementById('ktStat');
@@ -1185,7 +1200,7 @@
       var a = b.a || {}, L = labelOf(b), agoTxt = b.menit === null || b.menit === undefined ? 'belum pernah melapor' : (b.menit < 1 ? 'baru saja' : (b.menit < 60 ? b.menit + ' menit lalu' : Math.round(b.menit / 60) + ' jam lalu'));
       openModal(sheetHead(b.name) + '<div class="drow" style="padding-left:0">' + av(b.name) + '<div class="drow-t"><b>' + esc(L.l2) + '</b><small>Lapor terakhir: ' + esc(agoTxt) + '</small></div></div>' +
         '<div class="kv"><span>Status di sheet</span><b>' + esc(a.status || '—') + '</b></div><div class="kv"><span>Aktivitas</span><b>' + esc(a.aktivitas || '—') + '</b></div><div class="kv"><span>Diperbarui</span><b>' + esc(a.diperbarui || '—') + '</b></div>' +
-        '<div class="btns"><button class="btn" data-act="kt2tim" data-a="' + esc(b.name) + '">' + ico('send') + ' Beri perintah</button>' + (b.mode === 'wait' ? '<button class="btn" data-act="go" data-p="setuju">' + ico('check') + ' Buka Persetujuan</button>' : '') + '</div>');
+        ktCmdBox(b.name) + (b.mode === 'wait' ? '<div class="btns"><button class="btn" data-act="go" data-p="setuju">' + ico('check') + ' Buka Persetujuan</button></div>' : ''));
     }
 
     return {
@@ -1200,6 +1215,7 @@
         clearInterval(poll); poll = setInterval(function () { if (demo) tick(); else { fetchNow(); tick(); } }, demo ? 4000 : pollMs);
       },
       feed: function (ag) { if (on) update(ag, false); },
+      poke: function (name) { if (!on || !bots[name]) return; var b = bots[name]; plan(b, ktPend(Object.assign({ agen: name, menit: 0 }, b.a || {})), nightF(), false); },
       stop: function () { on = false; cancelAnimationFrame(raf); clearInterval(poll); window.removeEventListener('resize', resize); ptrs = {}; },
       zoom: function (d) { cam.z = d === 0 ? 1 : Math.max(0.7, Math.min(3, cam.z * (d > 0 ? 1.25 : 0.8))); if (d === 0) { cam.px = 0; cam.py = 0; } },
       night: function (v) { forceNight = v; },
@@ -1564,6 +1580,7 @@
       else { col = '#10B981'; l2 = { ps: '🎮 main PS', bilyard: '🎱 bilyard', mancing: '🎣 mancing', ngopi: '☕ ngopi', jalan: 'santai' }[b.act] || 'santai'; }
       if (b.offline) { col = '#94A3B8'; l2 = 'offline · ' + l2; }
       if (b.panic > T) l2 = '‼️ ada tugas!';
+      else if (b.mode === 'work' && KT_PEND[b.name] && KT_PEND[b.name].until > Date.now()) l2 = '📨 perintah baru · ' + b.txt;
       if (l2.length > 28) l2 = l2.substr(0, 27) + '…';
       return { col: col, l2: l2 };
     }
@@ -1657,7 +1674,7 @@
     /* ---- data ---- */
     function update(agents, first) {
       var n = nightF();
-      agents.forEach(function (a, i) { var b = bots[a.agen] || (bots[a.agen] = mk(a.agen, i)); b.idx = i; plan(b, a, n, first); });
+      agents.forEach(function (a, i) { var b = bots[a.agen] || (bots[a.agen] = mk(a.agen, i)); b.idx = i; plan(b, ktPend(a), n, first); });
       var cnt = { work: 0, idle: 0, wait: 0, off: 0 };
       Object.keys(bots).forEach(function (k) { var bb = bots[k], m = bb.mode; cnt[bb.offline ? 'off' : m === 'work' ? 'work' : m === 'wait' ? 'wait' : 'idle']++; });
       var e = document.getElementById('ktStat');
@@ -1714,7 +1731,7 @@
       var a = b.a || {}, L = labelOf(b), ago = b.menit === null || b.menit === undefined ? 'belum pernah melapor' : (b.menit < 1 ? 'baru saja' : (b.menit < 60 ? b.menit + ' menit lalu' : Math.round(b.menit / 60) + ' jam lalu'));
       openModal(sheetHead(b.name) + '<div class="drow" style="padding-left:0">' + av(b.name) + '<div class="drow-t"><b>' + esc(L.l2) + '</b><small>Lapor terakhir: ' + esc(ago) + '</small></div></div>' +
         '<div class="kv"><span>Status di sheet</span><b>' + esc(a.status || '—') + '</b></div><div class="kv"><span>Aktivitas</span><b>' + esc(a.aktivitas || '—') + '</b></div><div class="kv"><span>Diperbarui</span><b>' + esc(a.diperbarui || '—') + '</b></div>' +
-        '<div class="btns"><button class="btn" data-act="kt2tim" data-a="' + esc(b.name) + '">' + ico('send') + ' Beri perintah</button>' + (b.mode === 'wait' ? '<button class="btn" data-act="go" data-p="setuju">' + ico('check') + ' Buka Persetujuan</button>' : '') + '</div>');
+        ktCmdBox(b.name) + (b.mode === 'wait' ? '<div class="btns"><button class="btn" data-act="go" data-p="setuju">' + ico('check') + ' Buka Persetujuan</button></div>' : ''));
     }
 
     function init() {
@@ -1754,6 +1771,7 @@
         return true;
       },
       feed: function (ag) { if (on) update(ag, false); },
+      poke: function (name) { if (!on || !bots[name]) return; var b = bots[name]; plan(b, ktPend(Object.assign({ agen: name, menit: 0 }, b.a || {})), nightF(), false); },
       stop: function () { on = false; cancelAnimationFrame(raf); clearInterval(poll); window.removeEventListener('resize', resize); ptrs = {}; },
       zoom: function (d) { if (d === 0) { cam.z = 1; cam.px = 0; cam.pz = 0; cam.az = 0; cam.el = 0.66; } else cam.z = Math.max(0.8, Math.min(3.2, cam.z * (d > 0 ? 1.25 : 0.8))); },
       running: function () { return on; }
@@ -2175,6 +2193,20 @@
     back: function () { go('beranda'); },
     refresh: function () { render(true); },
     close: closeModal,
+    ktpri: function (el) { S.ktPri = el.dataset.v; Array.prototype.forEach.call(document.querySelectorAll('#ktPri button'), function (b) { b.classList.toggle('on', b === el); }); },
+    ktcmd: function (el) {
+      var tx = $('ktCmdTx'), v = tx.value.trim(), name = el.dataset.a;
+      if (!v) { toast('Isi perintah dulu.', true); tx.focus(); return; }
+      el.disabled = true;
+      var untuk = S.lists.UNTUK && S.lists.UNTUK.indexOf(name) >= 0 ? name : 'Semua';
+      api('addPerintah', { untuk: untuk, prioritas: S.ktPri || 'Sedang', perintah: v }).then(function (r) {
+        closeModal(); toast('Perintah ' + r.id + ' untuk ' + name + ' tersimpan. Mengirim email…');
+        KT_PEND[name] = { t: v.length > 60 ? v.substr(0, 59) + '…' : v, until: Date.now() + 180000 };
+        KT.poke(name); K3.poke(name); delete S.cache.tim;
+        api('kirimEmailPerintah', r.id).then(function () { toast('Perintah ' + r.id + ' terkirim ke ' + name + '.'); },
+          function (e) { toast('Perintah tersimpan, tapi email gagal: ' + e.message, true); });
+      }, function (e) { el.disabled = false; toast(e.message, true); });
+    },
     ktz: function (el) { KT.zoom(Number(el.dataset.d)); K3.zoom(Number(el.dataset.d)); },
     ktm: function (el) { try { localStorage.setItem('jnr_kt', el.textContent === '2D' ? '2d' : '3d'); } catch (e) { } KT.stop(); K3.stop(); render(true); },
     ktsim: function () { try { localStorage.setItem('jnr_ktsim', localStorage.getItem('jnr_ktsim') === '1' ? '0' : '1'); } catch (e) { } KT.stop(); K3.stop(); render(true); },
