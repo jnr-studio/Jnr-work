@@ -475,6 +475,7 @@
   .cam-top .ct { display: inline-flex; align-items: center; gap: 8px; padding: 4px 9px; border-radius: 10px; background: rgba(5,14,30,.62); }
   .cam-opt { position: absolute; top: 46px; right: 16px; display: flex; gap: 4px; }
   .cam-opt button { height: 26px; padding: 0 9px; border-radius: 9px; font-size: 11px; font-weight: 650; color: var(--t2); background: rgba(5,14,30,.7); border: 1px solid var(--line2); }
+  .ktload { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #475569; pointer-events: none; }
   .simb { padding: 2px 7px; border-radius: 6px; background: #F59E0B; color: #1F1300; font-weight: 800; font-size: 10px; letter-spacing: .06em; }
   .cam-opt button.on { color: #031018; background: var(--cyan); border-color: var(--cyan); }
   .cctv .scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
@@ -1198,6 +1199,7 @@
         tPrev = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
         clearInterval(poll); poll = setInterval(function () { if (demo) tick(); else { fetchNow(); tick(); } }, demo ? 4000 : pollMs);
       },
+      feed: function (ag) { if (on) update(ag, false); },
       stop: function () { on = false; cancelAnimationFrame(raf); clearInterval(poll); window.removeEventListener('resize', resize); ptrs = {}; },
       zoom: function (d) { cam.z = d === 0 ? 1 : Math.max(0.7, Math.min(3, cam.z * (d > 0 ? 1.25 : 0.8))); if (d === 0) { cam.px = 0; cam.py = 0; } },
       night: function (v) { forceNight = v; },
@@ -1751,40 +1753,52 @@
         clearInterval(poll); poll = opts.sim ? setInterval(function () { if (on && !document.hidden) { update(simStep(), false); tick(); } }, 7000) : setInterval(function () { fetchNow(); tick(); }, pollMs);
         return true;
       },
+      feed: function (ag) { if (on) update(ag, false); },
       stop: function () { on = false; cancelAnimationFrame(raf); clearInterval(poll); window.removeEventListener('resize', resize); ptrs = {}; },
       zoom: function (d) { if (d === 0) { cam.z = 1; cam.px = 0; cam.pz = 0; cam.az = 0; cam.el = 0.66; } else cam.z = Math.max(0.8, Math.min(3.2, cam.z * (d > 0 ? 1.25 : 0.8))); },
       running: function () { return on; }
     };
   })();
+  var THREE_Q = null;
   function loadThree(ok, bad) {
     if (window.THREE) return ok();
-    var s = document.createElement('script'); s.src = 'three.min.js'; s.onload = function () { window.THREE ? ok() : bad(); }; s.onerror = bad; document.head.appendChild(s);
+    if (THREE_Q) { THREE_Q.push([ok, bad]); return; }
+    THREE_Q = [[ok, bad]];
+    var fin = function (good) { var q = THREE_Q; THREE_Q = null; q.forEach(function (c) { (good && window.THREE ? c[0] : c[1])(); }); };
+    var s = document.createElement('script'); s.src = 'three.min.js'; s.async = true; s.onload = function () { fin(true); }; s.onerror = function () { fin(false); }; document.head.appendChild(s);
   }
   function ktMode() { try { return localStorage.getItem('jnr_kt') || '3d'; } catch (e) { return '3d'; } }
 
-  function pgKantor(done, fail) {
-    api('getTim').then(function (t) {
-      var m = ktMode(), q = (function () { try { return localStorage.getItem('jnr_ktq') || 'hd'; } catch (e) { return 'hd'; } })(), sim = (function () { try { return localStorage.getItem('jnr_ktsim') === '1'; } catch (e) { return false; } })();
-      var h = '<div class="cctv' + (m === '3d' ? ' w' : '') + '" id="ktHost"><canvas id="ktGl"></canvas><canvas id="ktCv"></canvas>' +
-        '<div class="cam-top"><span class="ct"><span class="rec"><i></i>REC</span><b>CAM 01</b><em>KANTOR JNR</em>' + (sim ? '<span class="simb">SIMULASI</span>' : '') + '</span><span class="ct clk" id="ktClk">--:--:--</span></div>' +
-        '<div class="cam-opt"><button data-act="ktsim" class="' + (sim ? 'on' : '') + '">Simulasi</button><button data-act="ktm" class="' + (m === '3d' ? 'on' : '') + '">3D</button><button data-act="ktm" class="' + (m === '2d' ? 'on' : '') + '">2D</button>' + (m === '3d' ? '<button data-act="ktq">' + (q === 'hd' ? 'HD' : 'Hemat') + '</button>' : '') + '</div>' +
-        '<div class="cam-bot"><span class="ktstat" id="ktStat"></span><span class="zoom"><button data-act="ktz" data-d="1" aria-label="Perbesar">+</button><button data-act="ktz" data-d="-1" aria-label="Perkecil">−</button><button data-act="ktz" data-d="0" aria-label="Reset">⟲</button></span></div>' +
-        '<div class="scan"></div><div class="vig"></div><i class="cb tl"></i><i class="cb tr"></i><i class="cb bl"></i><i class="cb br"></i></div>' +
-        '<div class="empty" style="padding:0;font-size:11px">Geser untuk menggeser, cubit untuk zoom, ketuk karakter untuk detail. Gerakan santai hanya animasi; status bekerja datang dari laporan bot.</div>' +
-        '<div class="sec"><h3>Laporan terakhir</h3></div><div class="card list">' + t.agents.map(function (a) {
-          var m = a.menit, ago = m === null || m === undefined ? 'belum melapor' : (m < 1 ? 'baru saja' : (m < 60 ? m + ' mnt lalu' : Math.round(m / 60) + ' jam lalu')), off = m === null || m === undefined || m > (a.status === 'Aktif' ? 120 : 60);
-          var cc = off ? 'ko' : ({ Aktif: 'run', Menunggu: 'pe' }[a.status] || 're');
-          return '<div class="drow">' + av(a.agen) + '<div class="drow-t"><b>' + esc(a.agen) + '</b><small>' + esc(a.aktivitas || 'Tidak ada aktivitas') + ' · ' + ago + '</small></div>' + chip(off ? 'Offline' : a.status, cc) + '</div>';
-        }).join('') + '</div>';
-      S.ktAgents = t.agents;
-      done(h, function () {
-        var two = function () { var g = $('ktGl'); if (g) g.style.display = 'none'; var hh = $('ktHost'); if (hh) hh.classList.remove('w'); KT.start(t.agents, sim); };
-        if (m !== '3d' || !K3.supported()) return two();
-        loadThree(function () { if (S.page !== 'kantor') return; if (!K3.start(t.agents, { hq: q === 'hd', sim: sim })) two(); }, two);
-      });
-    }, fail);
+  function ktList(agents) {
+    return agents.map(function (a) {
+      var m = a.menit, ago = m === null || m === undefined ? 'belum melapor' : (m < 1 ? 'baru saja' : (m < 60 ? m + ' mnt lalu' : Math.round(m / 60) + ' jam lalu')), off = m === null || m === undefined || m > (a.status === 'Aktif' ? 120 : 60);
+      var cc = off ? 'ko' : ({ Aktif: 'run', Menunggu: 'pe' }[a.status] || 're');
+      return '<div class="drow">' + av(a.agen) + '<div class="drow-t"><b>' + esc(a.agen) + '</b><small>' + esc(a.aktivitas || 'Tidak ada aktivitas') + ' · ' + ago + '</small></div>' + chip(off ? 'Offline' : a.status, cc) + '</div>';
+    }).join('');
   }
-
+  function pgKantor(done) {
+    var agents = S.ktAgents || Object.keys(AV).map(function (n) { return { agen: n, status: 'Siaga', aktivitas: '', menit: null, diperbarui: '' }; });
+    var m = ktMode(), q = (function () { try { return localStorage.getItem('jnr_ktq') || 'hd'; } catch (e) { return 'hd'; } })(), sim = (function () { try { return localStorage.getItem('jnr_ktsim') === '1'; } catch (e) { return false; } })();
+    var h = '<div class="cctv' + (m === '3d' ? ' w' : '') + '" id="ktHost"><canvas id="ktGl"></canvas><canvas id="ktCv"></canvas>' +
+      '<div class="cam-top"><span class="ct"><span class="rec"><i></i>REC</span><b>CAM 01</b><em>KANTOR JNR</em>' + (sim ? '<span class="simb">SIMULASI</span>' : '') + '</span><span class="ct clk" id="ktClk">--:--:--</span></div>' +
+      '<div class="cam-opt"><button data-act="ktsim" class="' + (sim ? 'on' : '') + '">Simulasi</button><button data-act="ktm" class="' + (m === '3d' ? 'on' : '') + '">3D</button><button data-act="ktm" class="' + (m === '2d' ? 'on' : '') + '">2D</button>' + (m === '3d' ? '<button data-act="ktq">' + (q === 'hd' ? 'HD' : 'Hemat') + '</button>' : '') + '</div>' +
+      '<div class="cam-bot"><span class="ktstat" id="ktStat"></span><span class="zoom"><button data-act="ktz" data-d="1" aria-label="Perbesar">+</button><button data-act="ktz" data-d="-1" aria-label="Perkecil">−</button><button data-act="ktz" data-d="0" aria-label="Reset">⟲</button></span></div>' +
+      '<div class="scan"></div><div class="vig"></div><i class="cb tl"></i><i class="cb tr"></i><i class="cb bl"></i><i class="cb br"></i>' + (m === '3d' && !window.THREE ? '<div class="ktload" id="ktLoad">Menyiapkan kantor 3D…</div>' : '') + '</div>' +
+      '<div class="empty" style="padding:0;font-size:11px">Geser untuk menggeser, cubit untuk zoom, ketuk karakter untuk detail. Gerakan santai hanya animasi; status bekerja datang dari laporan bot.</div>' +
+      '<div class="sec"><h3>Laporan terakhir</h3></div><div class="card list" id="ktList">' + ktList(agents) + '</div>';
+    done(h, function () {
+      var eng = null;
+      var two = function () { var g = $('ktGl'); if (g) g.style.display = 'none'; var hh = $('ktHost'); if (hh) hh.classList.remove('w'); var l = $('ktLoad'); if (l) l.remove(); KT.start(agents, sim); eng = KT; };
+      if (m !== '3d' || !K3.supported()) two();
+      else loadThree(function () { if (S.page !== 'kantor') return; var l = $('ktLoad'); if (l) l.remove(); if (K3.start(agents, { hq: q === 'hd', sim: sim })) eng = K3; else two(); }, two);
+      // fresh data in the background; the office is already on screen
+      api('getTim').then(function (t) {
+        S.ktAgents = t.agents; if (S.page !== 'kantor') return;
+        var el = $('ktList'); if (el) el.innerHTML = ktList(t.agents);
+        agents = t.agents; if (eng && !sim) eng.feed(t.agents);
+      }, function () { });
+    });
+  }
 
   function timing(t0) { return '<div class="empty" style="padding:2px 0 0;font-size:10.5px">Dimuat ' + ((Date.now() - t0) / 1000).toFixed(1) + ' dtk' + (S.ms ? ' · server ' + S.ms + ' ms' : '') + '</div>'; }
   /** Stale-while-revalidate: show the last data of this page at once, then swap in fresh data. */
@@ -1810,6 +1824,7 @@
   /** Warm the other pages one after another (one warm server instance is faster than many cold ones). */
   function prefetch() {
     if (S.pref) return; S.pref = true;
+    setTimeout(function () { if (ktMode() === '3d' && K3.supported()) loadThree(function () { }, function () { }); }, 1200);
     // Approvals already arrived with the start-up data: build its page right now.
     PAGES.setuju(function (html) { S.cache.setuju = html; }, function () { });
     var list = ['tim', 'pipeline', 'keuangan', 'sosmed', 'proyek'], i = 0;
@@ -1964,7 +1979,7 @@
   /* ------------------------------ TIM & PERINTAH --------------------------- */
   function pgTim(done, fail) {
     api('getTimPage').then(function (r) {
-      var t = r.tim, cmds = r.cmds, cr = t.kredit || {}, h = '';
+      var t = r.tim, cmds = r.cmds, cr = t.kredit || {}, h = ''; S.ktAgents = t.agents;
       var pc = cr.persen === null || cr.persen === undefined ? null : cr.persen;
       h += '<div class="card credit"><div class="cr-h">' + ico('credit') + '<b>Kredit Grok</b><em>' + (pc === null ? '—' : pc + '%') + '</em></div>' +
         '<div class="bar seg"><i style="width:' + (pc || 0) + '%"></i></div><div class="cr-f">' + (pc === null ? 'Belum ada data. Bot mengirim <b>[JNR-BOT] KREDIT</b>.' : 'Tersisa ' + pc + '%' + (cr.reset ? ' · reset ' + esc(cr.reset) : '')) + '</div></div>';
