@@ -1237,7 +1237,7 @@
       ngopi: [[10.4, 5.7], [9.8, 5.4]],
       cot: [[1.35, 7.68], [3.85, 8.35]],
       sofa: [[2.55, 5.6]],
-      lantai: [[5.6, 6.9], [8.6, 6.1], [5.2, 6.6]],
+      lantai: [[5.6, 6.9], [8.6, 6.1], [3.6, 6.9], [9.2, 2.6], [6.3, 2.2], [8.9, 6.9], [4.0, 4.3]],
       off: [[10.8, 1.1], [11.5, 1.3], [10.9, 1.9], [11.5, 2.1], [10.8, 2.7], [11.5, 2.9], [11.2, 1.6], [11.2, 2.4]]
     };
     var FACE = {
@@ -1461,14 +1461,14 @@
     function plan(b, a, n, first) {
       var was = b.mode, off = a.menit === null || a.menit === undefined || a.menit > (a.status === 'Aktif' ? 120 : 60), mode;
       b.a = a; b.status = a.status; b.menit = a.menit; b.txt = a.aktivitas || '';
-      if (off) mode = 'offline'; else if (a.status === 'Menunggu') mode = 'wait'; else if (a.status === 'Aktif') mode = 'work'; else mode = n > 0.5 ? 'sleep' : 'idle';
+      b.offline = !!off;
+      if (off) mode = n > 0.5 ? 'sleep' : 'idle'; else if (a.status === 'Menunggu') mode = 'wait'; else if (a.status === 'Aktif') mode = 'work'; else mode = n > 0.5 ? 'sleep' : 'idle';
       b.lembur = mode === 'work' && n > 0.5;
       var changed = mode !== was || (mode === 'work' && b.workKey !== stationFor(b, a));
       if (!changed && !(mode === 'idle' && T > b.idleUntil)) return;
       b.mode = mode; b.seat = -1;
-      if ((mode === 'work' || mode === 'wait') && (was === 'idle' || was === 'sleep' || was === 'offline') && !first) b.panic = T + (was === 'sleep' ? 4.2 : 3.2);
-      if (mode === 'offline') { release(b); b.pose = 'off'; var hp = ST.off[b.idx % ST.off.length]; setTarget(b, hp, FACE.off()); return; }
-      if (mode === 'wait') { var s = claim(b, 'gerbang'), p = s ? s.p : [9.0, 4.2]; b.pose = 'wait'; setTarget(b, p, FACE.gerbang(p)); return; }
+      if ((mode === 'work' || mode === 'wait') && (was === 'idle' || was === 'sleep') && !first) b.panic = T + (was === 'sleep' ? 4.2 : 3.2);
+            if (mode === 'wait') { var s = claim(b, 'gerbang'), p = s ? s.p : [9.0, 4.2]; b.pose = 'wait'; setTarget(b, p, FACE.gerbang(p)); return; }
       if (mode === 'work') {
         var st = stationFor(b, a); b.workKey = st;
         var s2 = st === 'desk' ? null : claim(b, st);
@@ -1481,7 +1481,7 @@
         b.sleepYaw = s3 && s3.kind === 'sofa' ? Math.PI / 2 : 0; b.sleepH = s3 && s3.kind === 'cot' ? 0.41 : (s3 && s3.kind === 'sofa' ? 0.38 : 0);
         if (s3) setTarget(b, s3.p); return;
       }
-      var pool = a.status === 'Istirahat' ? ['ngopi', 'ngopi', 'jalan'] : ['ps', 'bilyard', 'mancing', 'ngopi', 'jalan', 'bilyard', 'ps'], pick = null, tries = 0;
+      var pool = a.status === 'Istirahat' && !off ? ['ngopi', 'ngopi', 'jalan'] : ['ps', 'bilyard', 'mancing', 'ngopi', 'jalan', 'bilyard', 'ps'], pick = null, tries = 0;
       while (!pick && tries++ < 8) {
         var k = pool[Math.floor(Math.random() * pool.length)];
         if (k === 'jalan') { release(b); pick = { p: WALK[Math.floor(Math.random() * WALK.length)], k: 'jalan' }; }
@@ -1492,7 +1492,7 @@
       b.idleUntil = T + rnd(18, 42); setTarget(b, pick.p, FACE[pick.k] ? FACE[pick.k](pick.p) : null);
     }
     function stepBot(b, dt) {
-      var spd = b.panic > T ? 4.2 : (b.mode === 'offline' ? 1.0 : 1.35);
+      var spd = b.panic > T ? 4.2 : (b.offline ? 1.0 : 1.35);
       if (!b.arrived && b.path.length) {
         var tg = b.path[0], dx = tg[0] - b.x, dy = tg[1] - b.y, d = Math.sqrt(dx * dx + dy * dy), st = spd * dt;
         if (d <= st) { b.x = tg[0]; b.y = tg[1]; b.path.shift(); if (!b.path.length) b.arrived = true; } else { b.x += dx / d * st; b.y += dy / d * st; }
@@ -1505,8 +1505,7 @@
     /* ---- per-frame pose ---- */
     function animBot(b, dt) {
       var t = T + b.ph, panic = b.panic > T, pose = b.arrived ? b.pose : 'walk', pv = b.pv, P = b.P;
-      if (b.mode === 'offline' && b.arrived) pose = 'off';
-      pv.position.set(0, 0, 0); pv.rotation.set(0, 0, 0); pv.scale.set(1, 1, 1);
+            pv.position.set(0, 0, 0); pv.rotation.set(0, 0, 0); pv.scale.set(1, 1, 1);
       b.fl.position.z = 0.05; b.fr.position.z = 0.05; b.al.position.set(b.al.position.x, BY - 0.04, 0.02); b.ar.position.set(b.ar.position.x, BY - 0.04, 0.02);
       var feet = b.sp.k !== 'octo' && b.sp.k !== 'ghost'; b.fl.visible = b.fr.visible = feet;
       P.mug.visible = P.pad.visible = P.cue.visible = P.rod.visible = false;
@@ -1549,18 +1548,18 @@
       b.yaw = angLerp(b.yaw, want, Math.min(1, dt * (panic ? 14 : 7)));
       b.g.rotation.y = b.yaw; b.g.position.set(wx(b.x), 0, wz(b.y));
       // dim when offline
-      var dim = b.mode === 'offline';
-      if (dim !== b.dim) { b.dim = dim; [b.M.body, b.M.dark, b.M.light].forEach(function (m) { m.transparent = dim; m.opacity = dim ? 0.4 : 1; m.needsUpdate = true; }); }
+      var dim = !!b.offline;
+      if (dim !== b.dim) { b.dim = dim; [b.M.body, b.M.dark, b.M.light].forEach(function (m) { m.transparent = dim; m.opacity = dim ? 0.55 : 1; m.needsUpdate = true; }); }
     }
 
     /* ---- labels (2D overlay) ---- */
     function labelOf(b) {
       var m = b.mode, col, l2 = '';
-      if (m === 'offline') { col = '#94A3B8'; l2 = 'offline'; }
-      else if (m === 'wait') { col = '#F59E0B'; l2 = 'menunggu approval'; }
+      if (m === 'wait') { col = '#F59E0B'; l2 = 'menunggu approval'; }
       else if (m === 'work') { col = b.lembur ? '#F59E0B' : '#06B6D4'; l2 = (b.lembur ? '🌙 lembur' : 'bekerja') + (b.txt ? ' · ' + b.txt : ''); }
       else if (m === 'sleep') { col = '#8B5CF6'; l2 = '💤 tidur'; }
       else { col = '#10B981'; l2 = { ps: '🎮 main PS', bilyard: '🎱 bilyard', mancing: '🎣 mancing', ngopi: '☕ ngopi', jalan: 'santai' }[b.act] || 'santai'; }
+      if (b.offline) { col = '#94A3B8'; l2 = 'offline · ' + l2; }
       if (b.panic > T) l2 = '‼️ ada tugas!';
       if (l2.length > 28) l2 = l2.substr(0, 27) + '…';
       return { col: col, l2: l2 };
@@ -1600,10 +1599,10 @@
         var L = labelOf(b), lying = b.pose === 'sleep' && b.arrived, head = lying ? b.sleepH + 0.9 : (0.95 + (b.sp.k === 'bunny' ? 0.22 : 0) + (b.sp.k === 'robot' ? 0.1 : 0) + (b.sp.k === 'ghost' ? 0.08 : 0)) * SC + 0.08;
         var p = proj(b.x, b.y, head), c = proj(b.x, b.y, lying ? b.sleepH + 0.3 : 0.45);
         var nm = String(b.name).replace('Asisten Pribadi CEO', 'Asisten CEO').replace('Sales & Outreach', 'Sales Outreach');
-        var full = !small || b.mode === 'work' || b.mode === 'wait' || b.panic > T, title = full ? nm : nm.split(' ')[0];
+        var full = (!small && !b.offline) || b.mode === 'work' || b.mode === 'wait' || b.panic > T, title = full ? nm : nm.split(' ')[0];
         var w = full ? 130 : 70, h = full ? fs * 2.75 : fs * 1.8, y = p[1];
         for (var tr = 0; tr < 6; tr++) { var bad = false; for (var q = 0; q < placed.length; q++) { var r2 = placed[q]; if (Math.abs(r2[0] + r2[2] / 2 - p[0]) < (r2[2] + w) / 2 && y > r2[1] && y - h < r2[1] + r2[3]) { y = r2[1] - 3; bad = true; break; } } if (!bad) break; }
-        placed.push(card(title, full ? L.l2 : '', p[0], y, L.col, fs, b.mode === 'offline' ? 0.6 : 1));
+        placed.push(card(title, full ? L.l2 : '', p[0], y, L.col, fs, b.offline ? 0.7 : 1));
         hits.push({ b: b, x: c[0], y: c[1], r: Math.max(22, 80 / (c[2] > 0 ? 1 : 1) * cam.z * (cw / 900)) });
         if (b.panic > T) { ox.save(); ox.fillStyle = '#EF4444'; ox.font = '900 ' + fs * 2 + 'px system-ui'; ox.textAlign = 'center'; ox.fillText('!', p[0] + 18, y - h - 4 + Math.sin(T * 20) * 2); ox.restore(); }
         if (lying) { ox.save(); ox.fillStyle = '#7C3AED'; ox.font = '800 ' + fs * 1.3 + 'px system-ui'; ['z', 'Z'].forEach(function (z, i) { var u = (T * 0.45 + i * 0.5) % 1; ox.globalAlpha = 1 - u; ox.fillText(z, c[0] + 10 + u * 18, c[1] - 14 - u * 26); }); ox.restore(); }
@@ -1615,15 +1614,15 @@
     /* ---- lighting by time of day ---- */
     var C_DAY, C_NIGHT, C_TMP;
     function applyNight(n) {
-      C_TMP.copy(C_DAY).lerp(C_NIGHT, n); scene.background = C_TMP;
-      hemi.intensity = 1.55 - 1.3 * n; sun.intensity = 2.3 - 2.1 * n; fill.intensity = 0.6 - 0.45 * n; R.toneMappingExposure = 1.05 - 0.15 * n;
+      C_TMP.copy(C_DAY).lerp(C_NIGHT, n * 0.5); scene.background = C_TMP;
+      hemi.intensity = 1.55 - 0.5 * n; sun.intensity = 2.3 - 1.3 * n; fill.intensity = 0.6 - 0.2 * n; hemi.color.setRGB(1 - 0.15 * n, 1 - 0.1 * n, 1); R.toneMappingExposure = 1.05 - 0.05 * n;
     }
     function updateLights(n, list) {
       var used = {}; screens.forEach(function (s) { s.m.emissiveIntensity = 0.05; });
       list.forEach(function (b) { if (b.mode === 'work' && b.seat >= 0 && b.arrived) used[b.seat] = b; });
       screens.forEach(function (s) { if (used[s.seat]) s.m.emissiveIntensity = 0.9 + 0.25 * Math.sin(T * 4 + s.seat); });
       var li = 0;
-      if (n > 0.3) list.forEach(function (b) { if (b.lembur && b.arrived && li < lamps.length) { var L = lamps[li++]; L.position.set(wx(b.x), 1.6, wz(b.y) - 0.2); L.intensity = 5 * n; } });
+      if (n > 0.3) list.forEach(function (b) { if (b.lembur && b.arrived && li < lamps.length) { var L = lamps[li++]; L.position.set(wx(b.x), 1.6, wz(b.y) - 0.2); L.intensity = 3 * n; } });
       for (; li < lamps.length; li++) lamps[li].intensity = 0;
       tvMat.emissive.setHSL((T * 0.05) % 1, 0.7, 0.5); tvMat.emissiveIntensity = 0.9 + 0.3 * Math.sin(T * 6);
       if (K3.fish) { K3.fish.position.set(wx(10.7) + Math.sin(T * 0.7) * 0.5, 0.05, wz(7.5) + Math.cos(T * 0.7) * 0.32); K3.fish.rotation.y = T * 0.7 + Math.PI / 2; }
@@ -1657,7 +1656,7 @@
       var n = nightF();
       agents.forEach(function (a, i) { var b = bots[a.agen] || (bots[a.agen] = mk(a.agen, i)); b.idx = i; plan(b, a, n, first); });
       var cnt = { work: 0, idle: 0, wait: 0, off: 0 };
-      Object.keys(bots).forEach(function (k) { var m = bots[k].mode; cnt[m === 'work' ? 'work' : m === 'wait' ? 'wait' : m === 'offline' ? 'off' : 'idle']++; });
+      Object.keys(bots).forEach(function (k) { var bb = bots[k], m = bb.mode; cnt[bb.offline ? 'off' : m === 'work' ? 'work' : m === 'wait' ? 'wait' : 'idle']++; });
       var e = document.getElementById('ktStat');
       if (e) e.innerHTML = '<i class="k1"></i>' + cnt.work + ' kerja <i class="k2"></i>' + cnt.wait + ' tunggu <i class="k3"></i>' + cnt.idle + (n > 0.5 ? ' tidur' : ' santai') + ' <i class="k4"></i>' + cnt.off + ' off';
     }
